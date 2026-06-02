@@ -47,30 +47,33 @@ class SPCFZScraper:
         script = """
         () => {
             const rows = [];
-            const table = document.querySelector('table');
+            // Try to find the specific table by ID
+            const table = document.getElementById('ftable') || document.querySelector('table');
             if (!table) return [];
 
-            // Get all tbody rows
-            const tbody = table.querySelector('tbody');
-            if (!tbody) return [];
-
+            // Get all rows from tbody
+            const tbody = table.querySelector('tbody') || table;
             const tr_elements = tbody.querySelectorAll('tr');
 
             tr_elements.forEach((tr, index) => {
                 const cells = tr.querySelectorAll('td');
-                if (cells.length === 0) return;
+                if (cells.length < 4) return;
 
                 const row_data = {};
                 cells.forEach((cell, idx) => {
                     const text = cell.innerText.trim();
-                    // Map columns based on table structure
-                    if (idx === 0) row_data['code'] = text;
-                    if (idx === 1) row_data['activity_name'] = text;
-                    if (idx === 2) row_data['category'] = text;
-                    if (idx === 3) row_data['description'] = text;
+                    // Map columns based on SPC table structure:
+                    // 0: Category, 1: Group, 2: Code, 3: Activity Name, 4: Arabic, 5: Third Party, 6: Price
+                    if (idx === 0) row_data['category'] = text;
+                    if (idx === 1) row_data['group'] = text;
+                    if (idx === 2) row_data['code'] = text;
+                    if (idx === 3) row_data['activity_name'] = text;
+                    if (idx === 5) row_data['third_party'] = text;
+                    if (idx === 6) row_data['price'] = text;
                 });
 
-                if (Object.keys(row_data).length > 0) {
+                // Skip headers or rows with missing code/name
+                if (row_data['code'] && row_data['activity_name'] && row_data['code'] !== 'Code') {
                     rows.push(row_data);
                 }
             });
@@ -162,9 +165,9 @@ class SPCFZScraper:
                 'official_risk_rating': None,
                 'official_industry_risk': None,
                 'official_dnfbp': None,
-                'official_third_party': None,
+                'official_third_party': row.get('third_party'),
                 'official_when': None,
-                'official_notes': row.get('description', ''),
+                'official_notes': f"Price: {row.get('price', 'N/A')}",
                 'raw_payload': row,
             }
 

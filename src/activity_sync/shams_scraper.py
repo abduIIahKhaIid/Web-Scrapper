@@ -39,53 +39,97 @@ class ShamsScraper:
             logger.info("Browser closed")
 
     def extract_rows_from_table(self) -> List[dict]:
-        """Extract table rows using JavaScript evaluation"""
-        logger.info("Extracting rows from table...")
+        """Extract table rows using scroll-and-collect for virtual table"""
+        logger.info("Extracting rows from table using scroll-and-collect...")
 
-        # Use JavaScript to extract all table rows (similar to ANCFZ)
-        script = """
-        () => {
-            const rows = [];
-            const table = document.querySelector('table');
-            if (!table) return [];
+        # Check for iframe and switch context if needed
+        iframe_element = self.page.query_selector("iframe[src*='zoho']")
+        if iframe_element:
+            src = iframe_element.get_attribute("src")
+            logger.info(f"Found Zoho iframe, navigating directly to: {src}")
+            self.page.goto(src, wait_until="networkidle")
+            target = self.page
+        else:
+            target = self.page
 
-            // Get all tbody rows
-            const tbody = table.querySelector('tbody');
-            if (!tbody) return [];
-
-            const tr_elements = tbody.querySelectorAll('tr');
-            logger.debug(`Found ${tr_elements.length} rows in table`);
-
-            tr_elements.forEach((tr, index) => {
-                const cells = tr.querySelectorAll('td');
-                if (cells.length === 0) return;
-
-                const row_data = {};
-                cells.forEach((cell, idx) => {
-                    const text = cell.innerText.trim();
-                    // Map columns based on table structure
-                    if (idx === 0) row_data['code'] = text;
-                    if (idx === 1) row_data['activity_name'] = text;
-                    if (idx === 2) row_data['category'] = text;
-                    if (idx === 3) row_data['description'] = text;
-                });
-
-                if (Object.keys(row_data).length > 0) {
-                    rows.push(row_data);
-                }
-            });
-
-            return rows;
-        }
-        """
-
+        # Wait for Zoho content to load
         try:
-            rows = self.page.evaluate(script)
-            logger.info(f"Extracted {len(rows)} rows from table")
-            return rows
+            logger.info("Waiting for Zoho table to load...")
+            target.wait_for_selector(".wtHolder", timeout=15000)
         except Exception as e:
-            logger.error(f"Error extracting rows: {e}")
-            return []
+            logger.warning(f"Timeout waiting for .wtHolder: {e}")
+
+        # Scroll and collect logic
+        all_activities = {}
+        holder_selector = ".wtHolder"
+        
+        current_scroll_top = 0
+        max_scroll_retries = 3
+        retries = 0
+        
+        logger.info("Starting scroll-and-collect loop...")
+        
+        while True:
+            # Extract currently visible rows
+            visible_raw_rows = target.evaluate("""() => {
+                const rows = [];
+                const trs = document.querySelectorAll('.wtHolder tr');
+                trs.forEach(tr => {
+                    const cells = tr.querySelectorAll('td');
+                    if (cells.length >= 6) {
+                        const row_data = Array.from(cells).map(td => td.innerText.trim());
+                        rows.push(row_data);
+                    }
+                });
+                return rows;
+            }""")
+            
+            for row in visible_raw_rows:
+                # 2: Code, 3: Category, 5: Name, 7: Third Party, 8: When, 9: Notes
+                if len(row) >= 6:
+                    code = row[2]
+                    category = row[3]
+                    name = row[5]
+                    third_party = row[7] if len(row) > 7 else ""
+                    when = row[8] if len(row) > 8 else ""
+                    description = row[9] if len(row) > 9 else ""
+                    
+                    if code and name and code != "Code" and len(code) < 20:
+                        activity_key = f"{code}|{name}"
+                        if activity_key not in all_activities:
+                            all_activities[activity_key] = {
+                                'code': code,
+                                'category': category,
+                                'activity_name': name,
+                                'third_party': third_party,
+                                'when': when,
+                                'description': description
+                            }
+            
+            # Scroll down
+            target.evaluate(f"document.querySelector('{holder_selector}').scrollTop += 800")
+            # Wait for rows to render
+            self.page.wait_for_timeout(600)
+            
+            new_scroll_top = target.evaluate(f"document.querySelector('{holder_selector}').scrollTop")
+            
+            if new_scroll_top <= current_scroll_top:
+                retries += 1
+                if retries >= max_scroll_retries:
+                    logger.info("Reached the bottom of the table")
+                    break
+                logger.debug(f"Scroll didn't move, retry {retries}/{max_scroll_retries}")
+                self.page.wait_for_timeout(1000)
+            else:
+                retries = 0
+                current_scroll_top = new_scroll_top
+                
+            if len(all_activities) % 100 == 0 and len(all_activities) > 0:
+                logger.info(f"Collected {len(all_activities)} activities...")
+
+        rows = list(all_activities.values())
+        logger.info(f"Extracted a total of {len(rows)} unique activities")
+        return rows
 
     def normalize_for_reconciliation(self, rows: List[dict]) -> List[dict]:
         """Normalize rows for reconciliation"""
@@ -117,8 +161,8 @@ class ShamsScraper:
                 'official_risk_rating': None,
                 'official_industry_risk': None,
                 'official_dnfbp': None,
-                'official_third_party': None,
-                'official_when': None,
+                'official_third_party': row.get('third_party'),
+                'official_when': row.get('when'),
                 'official_notes': row.get('description', ''),
                 'raw_payload': row,
             }

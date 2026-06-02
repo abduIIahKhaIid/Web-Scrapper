@@ -50,27 +50,29 @@ class IFZAScraper:
             const table = document.querySelector('table');
             if (!table) return [];
 
-            // Get all tbody rows
-            const tbody = table.querySelector('tbody');
-            if (!tbody) return [];
-
-            const tr_elements = tbody.querySelectorAll('tr');
+            // Get all rows from table
+            const tr_elements = table.querySelectorAll('tr');
 
             tr_elements.forEach((tr, index) => {
                 const cells = tr.querySelectorAll('td');
-                if (cells.length === 0) return;
+                if (cells.length < 3) return;
 
                 const row_data = {};
                 cells.forEach((cell, idx) => {
                     const text = cell.innerText.trim();
-                    // Map columns based on table structure
+                    // Map columns based on IFZA table structure:
+                    // 0: Code, 1: Name, 2: Description, 3: Type/Category, 4: When, 5: Notes, 6: Status, 7: Third Party
                     if (idx === 0) row_data['code'] = text;
                     if (idx === 1) row_data['activity_name'] = text;
-                    if (idx === 2) row_data['category'] = text;
-                    if (idx === 3) row_data['description'] = text;
+                    if (idx === 2) row_data['description'] = text;
+                    if (idx === 3) row_data['category'] = text;
+                    if (idx === 4) row_data['when'] = text;
+                    if (idx === 5) row_data['notes'] = text;
+                    if (idx === 6) row_data['status'] = text;
+                    if (idx === 7) row_data['third_party'] = text;
                 });
 
-                if (Object.keys(row_data).length > 0) {
+                if (row_data['code'] && row_data['activity_name'] && row_data['code'] !== 'Activity Code') {
                     rows.push(row_data);
                 }
             });
@@ -158,13 +160,13 @@ class IFZAScraper:
                 'activity_name': activity_name,
                 'activity_name_normalized': normalize_activity_name(activity_name),
                 'official_category': row.get('category', ''),
-                'official_status': None,
+                'official_status': row.get('status'),
                 'official_risk_rating': None,
                 'official_industry_risk': None,
                 'official_dnfbp': None,
-                'official_third_party': None,
-                'official_when': None,
-                'official_notes': row.get('description', ''),
+                'official_third_party': row.get('third_party'),
+                'official_when': row.get('when'),
+                'official_notes': f"{row.get('description', '')}\nNotes: {row.get('notes', '')}",
                 'raw_payload': row,
             }
 

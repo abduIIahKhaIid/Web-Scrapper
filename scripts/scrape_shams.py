@@ -8,12 +8,16 @@ Usage:
   python scripts/scrape_shams.py --url "https://..." # Custom URL
 """
 
+from pathlib import Path
 import argparse
-from src.activity_sync.shams_scraper import ShamsScraper
-from src.activity_sync.settings import Settings
+import sys
+
+sys.path.append(str(Path(__file__).resolve().parents[1] / "src"))
+
 from loguru import logger
 
-logger.add("logs/scrape_shams.log", rotation="500 MB", retention="7 days")
+from activity_sync.shams_scraper import ShamsScraper
+from activity_sync.settings import Settings
 
 
 def main():
@@ -24,6 +28,8 @@ def main():
     args = parser.parse_args()
 
     settings = Settings.from_env()
+    logger.add(settings.logs_dir / "scrape_shams.log", rotation="1 MB", retention=5)
+
     scraper = ShamsScraper(settings=settings)
 
     # Override URL if provided

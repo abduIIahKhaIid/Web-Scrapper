@@ -9,12 +9,16 @@ Usage:
   python scripts/scrape_ifza.py --max-pages 5     # Limit to 5 pages
 """
 
+from pathlib import Path
 import argparse
-from src.activity_sync.ifza_scraper import IFZAScraper
-from src.activity_sync.settings import Settings
+import sys
+
+sys.path.append(str(Path(__file__).resolve().parents[1] / "src"))
+
 from loguru import logger
 
-logger.add("logs/scrape_ifza.log", rotation="500 MB", retention="7 days")
+from activity_sync.ifza_scraper import IFZAScraper
+from activity_sync.settings import Settings
 
 
 def main():
@@ -26,6 +30,8 @@ def main():
     args = parser.parse_args()
 
     settings = Settings.from_env()
+    logger.add(settings.logs_dir / "scrape_ifza.log", rotation="1 MB", retention=5)
+
     scraper = IFZAScraper(settings=settings)
 
     # Override URL if provided

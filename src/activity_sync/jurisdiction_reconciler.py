@@ -107,6 +107,21 @@ class JurisdictionReconciler:
             inplace=True,
         )
 
+        # Ensure source_row_hash is populated uniquely for upsert
+        mask = df["source_row_hash"] == ""
+        if mask.any():
+            df.loc[mask, "source_row_hash"] = df[mask].apply(
+                lambda r: row_hash(
+                    [
+                        "jurisdiction_fetch",
+                        r["jurisdiction"],
+                        r["official_code"],
+                        r["activity_name"],
+                    ]
+                ),
+                axis=1,
+            )
+
         return df
 
     def base_choice_map(self, base_df: pd.DataFrame) -> Dict[int, str]:

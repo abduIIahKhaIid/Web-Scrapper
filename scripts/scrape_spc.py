@@ -9,12 +9,16 @@ Usage:
   python scripts/scrape_spc.py --max-pages 5     # Limit to 5 pages
 """
 
+from pathlib import Path
 import argparse
-from src.activity_sync.spc_scraper import SPCFZScraper
-from src.activity_sync.settings import Settings
+import sys
+
+sys.path.append(str(Path(__file__).resolve().parents[1] / "src"))
+
 from loguru import logger
 
-logger.add("logs/scrape_spc.log", rotation="500 MB", retention="7 days")
+from activity_sync.spc_scraper import SPCFZScraper
+from activity_sync.settings import Settings
 
 
 def main():
@@ -26,6 +30,8 @@ def main():
     args = parser.parse_args()
 
     settings = Settings.from_env()
+    logger.add(settings.logs_dir / "scrape_spc.log", rotation="1 MB", retention=5)
+
     scraper = SPCFZScraper(settings=settings)
 
     # Override URL if provided
