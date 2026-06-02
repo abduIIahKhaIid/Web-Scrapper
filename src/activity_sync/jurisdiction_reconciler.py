@@ -262,6 +262,37 @@ class JurisdictionReconciler:
             "last_checked_at": datetime.now(timezone.utc).isoformat(),
         }
 
+    def build_reconciliation_result_row(
+        self,
+        jurisdiction: str,
+        fetched_row: pd.Series,
+        status: str,
+        action_type: str,
+        reason: str,
+        matched_id: int | None = None,
+        matched_name: str = "",
+        matched_code: int | None = None,
+        assigned_code: int | None = None,
+        fuzzy_score: float | None = None,
+        vector_score: float | None = None,
+        openai_decision: Dict[str, Any] | None = None,
+    ) -> Dict[str, Any]:
+        return {
+            "jurisdiction": jurisdiction,
+            "fetched_activity_name": clean_text(fetched_row.get("activity_name", "")),
+            "fetched_official_code": clean_text(fetched_row.get("official_code", "")),
+            "matched_activity_id": matched_id,
+            "matched_activity_name": clean_text(matched_name),
+            "matched_activity_code": matched_code,
+            "assigned_activity_code": assigned_code,
+            "fuzzy_score": None if fuzzy_score is None else round(float(fuzzy_score), 4),
+            "vector_score": None if vector_score is None else round(float(vector_score), 4),
+            "action_type": action_type,
+            "status": status,
+            "reason": reason,
+            "openai_decision": openai_decision,
+        }
+
     def run(
         self,
         jurisdiction: str,
@@ -304,6 +335,7 @@ class JurisdictionReconciler:
         if apply_updates:
             self.repository.upsert_fetched_activities(fetched_df.to_dict("records"))
 
+        reconciliation_results: List[Dict[str, Any]] = []
         already_exists: List[Dict[str, Any]] = []
         auto_updated: List[Dict[str, Any]] = []
         new_draft: List[Dict[str, Any]] = []
@@ -330,6 +362,7 @@ class JurisdictionReconciler:
             if not exact.empty:
                 matched = exact.iloc[0]
                 matched_code = clean_int(matched["activity_code"])
+                matched_id = int(matched["id"])
 
                 already_exists.append(
                     {
@@ -340,6 +373,20 @@ class JurisdictionReconciler:
                         "status": "Already Exists",
                         "action": "No add / no draft",
                     }
+                )
+
+                reconciliation_results.append(
+                    self.build_reconciliation_result_row(
+                        jurisdiction=jurisdiction,
+                        fetched_row=fetched_row,
+                        status="Already Exists",
+                        action_type="No add / no draft",
+                        reason="Exact normalized activity already exists in base activities.",
+                        matched_id=matched_id,
+                        matched_name=clean_text(matched["activity_name"]),
+                        matched_code=matched_code,
+                        assigned_code=matched_code,
+                    )
                 )
 
                 self.log_entity_processing(
@@ -433,6 +480,24 @@ class JurisdictionReconciler:
                         }
                     )
 
+                    reconciliation_results.append(
+                        self.build_reconciliation_result_row(
+                            jurisdiction=jurisdiction,
+                            fetched_row=fetched_row,
+                            status=("Auto-Updated" if apply_updates else "Auto-Update Candidate"),
+                            action_type="Update base activity name",
+                            reason=(
+                                "Official fetched activity name is spelling/formatting correction of existing base activity."
+                            ),
+                            matched_id=int(fuzzy_candidate["id"]),
+                            matched_name=candidate_name,
+                            matched_code=candidate_code,
+                            assigned_code=candidate_code,
+                            fuzzy_score=float(fuzzy_score),
+                            openai_decision=openai_decision,
+                        )
+                    )
+
                     self.log_entity_processing(
                         status="Auto-Updated",
                         activity_name=activity_name,
@@ -494,6 +559,21 @@ class JurisdictionReconciler:
                         "status": "Semantic Match Exists",
                         "action": "No add / no draft",
                     }
+                )
+
+                reconciliation_results.append(
+                    self.build_reconciliation_result_row(
+                        jurisdiction=jurisdiction,
+                        fetched_row=fetched_row,
+                        status="Already Exists",
+                        action_type="No add / no draft",
+                        reason="Semantic match found in base activities with high vector similarity.",
+                        matched_id=matched_id,
+                        matched_name=matched_name,
+                        matched_code=matched_code,
+                        assigned_code=matched_code,
+                        vector_score=vector_score,
+                    )
                 )
 
                 self.log_entity_processing(
@@ -561,6 +641,22 @@ class JurisdictionReconciler:
                         }
                     )
 
+                    reconciliation_results.append(
+                        self.build_reconciliation_result_row(
+                            jurisdiction=jurisdiction,
+                            fetched_row=fetched_row,
+                            status="OpenAI Confirmed Exists",
+                            action_type="No add / no draft",
+                            reason="OpenAI confirmed the fetched activity is the same as an existing activity.",
+                            matched_id=matched_id,
+                            matched_name=matched_name,
+                            matched_code=matched_code,
+                            assigned_code=matched_code,
+                            vector_score=vector_score,
+                            openai_decision=openai_decision,
+                        )
+                    )
+
                     self.log_entity_processing(
                         status="Already Exists",
                         activity_name=activity_name,
@@ -573,10 +669,6 @@ class JurisdictionReconciler:
 
                     continue
 
-            # ----------------------------------------------------
-            # CASE 3:
-            # If not already exists, assign new Activity Code.
-            # Medium score -> Draft-Review
             # Low score -> Draft
             # ----------------------------------------------------
             assigned_code = next_activity_code
@@ -629,6 +721,23 @@ class JurisdictionReconciler:
             if apply_updates:
                 self.repository.upsert_activities([new_row])
 
+            reconciliation_results.append(
+                self.build_reconciliation_result_row(
+                    jurisdiction=jurisdiction,
+                    fetched_row=fetched_row,
+                    status=status,
+                    action_type=match_type,
+                    reason=reason,
+                    matched_id=matched_id,
+                    matched_name=matched_name,
+                    matched_code=matched_code,
+                    assigned_code=assigned_code,
+                    fuzzy_score=float(fuzzy_score),
+                    vector_score=vector_score,
+                    openai_decision=openai_decision,
+                )
+            )
+
             result = {
                 "activity_name": activity_name,
                 "official_code": official_code,
@@ -654,30 +763,14 @@ class JurisdictionReconciler:
                 vector_score=vector_score,
             )
 
-            if apply_updates:
-                self.repository.insert_reconciliation_result(
-                    {
-                        "jurisdiction": jurisdiction,
-                        "fetched_activity_name": activity_name,
-                        "fetched_official_code": official_code,
-                        "matched_activity_id": matched_id,
-                        "matched_activity_name": matched_name,
-                        "matched_activity_code": matched_code,
-                        "assigned_activity_code": assigned_code,
-                        "fuzzy_score": round(float(fuzzy_score), 4),
-                        "vector_score": round(vector_score, 4),
-                        "action_type": match_type,
-                        "status": status,
-                        "reason": reason,
-                        "openai_decision": openai_decision,
-                    }
-                )
-
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         audit_path = (
             self.settings.output_dir
             / f"{jurisdiction.lower()}_reconciliation_audit_{timestamp}.xlsx"
         )
+
+        if apply_updates and reconciliation_results:
+            self.repository.insert_reconciliation_results(reconciliation_results)
 
         with pd.ExcelWriter(audit_path, engine="openpyxl") as writer:
             pd.DataFrame(already_exists).to_excel(
@@ -715,6 +808,7 @@ class JurisdictionReconciler:
                         "auto_updated": len(auto_updated),
                         "draft": len(new_draft),
                         "draft_review": len(draft_review),
+                        "reconciliation_results_saved": len(reconciliation_results) if apply_updates else 0,
                         "vector_same_threshold": vector_same_threshold,
                         "vector_review_threshold": vector_review_threshold,
                         "openai_same_confidence_threshold": openai_same_confidence_threshold,

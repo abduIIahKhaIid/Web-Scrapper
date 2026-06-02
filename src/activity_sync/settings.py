@@ -23,12 +23,26 @@ class Settings:
     meydan_api_key: str
     meydan_bearer_token: str
 
+    ancfz_url: str
+    ajman_url: str
+    shams_url: str
+    spc_url: str
+    ifza_url: str
+
     consolidated_file: Path
     consolidated_sheet_name: str
 
     fetched_dir: Path
     output_dir: Path
     logs_dir: Path
+
+    # Output CSV paths for new scrapers
+    shams_output_csv: Path
+    shams_raw_output_csv: Path
+    spc_output_csv: Path
+    spc_raw_output_csv: Path
+    ifza_output_csv: Path
+    ifza_raw_output_csv: Path
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -74,6 +88,11 @@ class Settings:
             ),
             meydan_api_key=os.getenv("MEYDAN_API_KEY", ""),
             meydan_bearer_token=os.getenv("MEYDAN_BEARER_TOKEN", ""),
+            ancfz_url=os.getenv("ANCFZ_URL", "https://ancfz.ae/business-activities/"),
+            ajman_url=os.getenv("AJMAN_URL", ""),
+            shams_url=os.getenv("SHAMS_URL", "https://shamsfz.ae/business-setup/business-activities/"),
+            spc_url=os.getenv("SPC_URL", "https://www.spcfz.ae/business-activities/"),
+            ifza_url=os.getenv("IFZA_URL", "https://activities.ifza.com/"),
             consolidated_file=base_dir
             / "data"
             / "base"
@@ -82,4 +101,10 @@ class Settings:
             fetched_dir=fetched_dir,
             output_dir=output_dir,
             logs_dir=logs_dir,
+            shams_output_csv=fetched_dir / "shams_scraped_activities.csv",
+            shams_raw_output_csv=output_dir / "shams_scraped_raw_rows.csv",
+            spc_output_csv=fetched_dir / "spc_scraped_activities.csv",
+            spc_raw_output_csv=output_dir / "spc_scraped_raw_rows.csv",
+            ifza_output_csv=fetched_dir / "ifza_scraped_activities.csv",
+            ifza_raw_output_csv=output_dir / "ifza_scraped_raw_rows.csv",
         )

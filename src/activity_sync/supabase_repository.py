@@ -145,3 +145,9 @@ class SupabaseRepository:
 
     def insert_reconciliation_result(self, row: Dict[str, Any]) -> None:
         self.client.table("reconciliation_results").insert(row).execute()
+
+    def insert_reconciliation_results(self, rows: List[Dict[str, Any]]) -> None:
+        if not rows:
+            return
+
+        self.client.table("reconciliation_results").insert(rows).execute()

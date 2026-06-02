@@ -97,6 +97,11 @@ class ConsolidatedActivityLoader:
 
         df[self.COL_JURISDICTION] = df[self.COL_JURISDICTION].apply(clean_text)
 
+        # Handle naming inconsistencies
+        search_jurisdiction = jurisdiction
+        if jurisdiction.upper() == "ANCFZ":
+            search_jurisdiction = "ANVC"
+
         available_jurisdictions = (
             df[self.COL_JURISDICTION]
             .dropna()
@@ -114,7 +119,7 @@ class ConsolidatedActivityLoader:
         )
 
         df = df[
-            df[self.COL_JURISDICTION].str.lower() == jurisdiction.lower()
+            df[self.COL_JURISDICTION].str.lower() == search_jurisdiction.lower()
         ].copy()
 
         df["_activity_code_int"] = df[self.COL_ACTIVITY_CODE].apply(clean_int)

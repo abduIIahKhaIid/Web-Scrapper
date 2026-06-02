@@ -1,0 +1,40 @@
+#!/usr/bin/env python
+"""
+SPC Free Zone Scraper Entry Script
+
+Usage:
+  python scripts/scrape_spc.py                    # Run with default settings
+  python scripts/scrape_spc.py --headed          # Show browser window
+  python scripts/scrape_spc.py --url "https://..." # Custom URL
+  python scripts/scrape_spc.py --max-pages 5     # Limit to 5 pages
+"""
+
+import argparse
+from src.activity_sync.spc_scraper import SPCFZScraper
+from src.activity_sync.settings import Settings
+from loguru import logger
+
+logger.add("logs/scrape_spc.log", rotation="500 MB", retention="7 days")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Scrape SPC Free Zone activities")
+    parser.add_argument("--url", help="Custom URL to scrape", default=None)
+    parser.add_argument("--headed", action="store_true", help="Show browser window")
+    parser.add_argument("--max-pages", type=int, help="Maximum pages to scrape", default=None)
+
+    args = parser.parse_args()
+
+    settings = Settings.from_env()
+    scraper = SPCFZScraper(settings=settings)
+
+    # Override URL if provided
+    if args.url:
+        scraper.url = args.url
+        logger.info(f"Using custom URL: {args.url}")
+
+    scraper.run(headed=args.headed, max_pages=args.max_pages)
+
+
+if __name__ == "__main__":
+    main()
