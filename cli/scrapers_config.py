@@ -211,6 +211,37 @@ SCRAPERS: Dict[str, ScraperConfig] = {
         ],
         db_table="activities",
     ),
+    "rakez": ScraperConfig(
+        id="rakez",
+        name="RAKEZ",
+        description="RAKEZ Activities (pagination with Next button and modal details)",
+        url="https://rakez.com/en/start-a-business/license-activity-list",
+        output_csv="data/fetched/rakez_scraped_activities.csv",
+        raw_output_csv="data/output/rakez_scraped_raw_rows.csv",
+        commands=[
+            (
+                "Extract activities from RAKEZ",
+                "uv run python scripts/scrape_rakez.py"
+            ),
+            (
+                "Load consolidated data (Base for reconciliation)",
+                "uv run python scripts/load_consolidated.py --jurisdiction RAKEZ"
+            ),
+            (
+                "Run reconciliation (Dry-run - reports only)",
+                "uv run python scripts/run_reconciliation.py --jurisdiction RAKEZ --fetched-csv data/fetched/rakez_scraped_activities.csv"
+            ),
+            (
+                "Run reconciliation (Apply - saves to Supabase)",
+                "uv run python scripts/run_reconciliation.py --jurisdiction RAKEZ --fetched-csv data/fetched/rakez_scraped_activities.csv --apply"
+            ),
+            (
+                "Backup raw fetched data to Supabase & Local",
+                "uv run python -c \"from cli.database_handler import DatabaseHandler; DatabaseHandler().load_from_csv('RAKEZ', 'data/fetched/rakez_scraped_activities.csv', 'activities')\""
+            ),
+        ],
+        db_table="activities",
+    ),
 }
 
 

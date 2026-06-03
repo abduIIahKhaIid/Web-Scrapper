@@ -203,6 +203,7 @@ class ShamsScraper:
     def run(self, headed: bool = False) -> None:
         """Run the scraper"""
         logger.info("Starting Shams scraper")
+        self.settings.clear_output_directory()
         try:
             normalized_rows = self.scrape_all_pages(headed=headed)
             if normalized_rows:

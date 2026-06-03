@@ -28,6 +28,7 @@ class AncfzScraper:
     def __init__(self, settings: Settings, url: str | None = None):
         self.settings = settings
         self.url = url or settings.ancfz_url or os.getenv("ANCFZ_URL", "")
+        self.debug_files: List[Path] = []
 
         if not self.url:
             raise RuntimeError(
@@ -99,12 +100,14 @@ class AncfzScraper:
         try:
             page.screenshot(path=str(screenshot_path), full_page=False)
             logger.info(f"Saved screenshot: {screenshot_path}")
+            self.debug_files.append(screenshot_path)
         except Exception as error:
             logger.warning(f"Could not save screenshot: {error}")
 
         try:
             html_path.write_text(page.content(), encoding="utf-8")
             logger.info(f"Saved HTML: {html_path}")
+            self.debug_files.append(html_path)
         except Exception as error:
             logger.warning(f"Could not save HTML: {error}")
 
@@ -324,5 +327,17 @@ class AncfzScraper:
 
     def run(self, headless: bool = True) -> Path:
         """Execute the scraping process."""
+        self.settings.clear_output_directory()
         rows = self.scrape_all_pages(headless=headless)
-        return self.save_csv(rows)
+        path = self.save_csv(rows)
+
+        # Delete debug files after successful CSV save
+        for debug_file in self.debug_files:
+            try:
+                if debug_file.exists():
+                    debug_file.unlink()
+                    logger.info(f"Deleted debug file: {debug_file}")
+            except Exception as e:
+                logger.warning(f"Could not delete debug file {debug_file}: {e}")
+
+        return path

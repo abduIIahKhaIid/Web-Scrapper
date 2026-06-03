@@ -28,6 +28,7 @@ class Settings:
     shams_url: str
     spc_url: str
     ifza_url: str
+    rakez_url: str
 
     consolidated_file: Path
     consolidated_sheet_name: str
@@ -43,6 +44,20 @@ class Settings:
     spc_raw_output_csv: Path
     ifza_output_csv: Path
     ifza_raw_output_csv: Path
+    rakez_output_csv: Path
+    rakez_raw_output_csv: Path
+
+    def clear_output_directory(self) -> None:
+        """Deletes all .html, .csv and .png files in the output directory."""
+        from loguru import logger
+        
+        for ext in ["*.html", "*.csv", "*.png"]:
+            for file in self.output_dir.glob(ext):
+                try:
+                    file.unlink()
+                    logger.info(f"Deleted old file: {file}")
+                except Exception as e:
+                    logger.warning(f"Could not delete {file}: {e}")
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -93,6 +108,7 @@ class Settings:
             shams_url=os.getenv("SHAMS_URL", "https://shamsfz.ae/business-setup/business-activities/"),
             spc_url=os.getenv("SPC_URL", "https://www.spcfz.ae/business-activities/"),
             ifza_url=os.getenv("IFZA_URL", "https://activities.ifza.com/"),
+            rakez_url=os.getenv("RAKEZ_URL", "https://rakez.com/en/start-a-business/license-activity-list"),
             consolidated_file=base_dir
             / "data"
             / "base"
@@ -107,4 +123,6 @@ class Settings:
             spc_raw_output_csv=output_dir / "spc_scraped_raw_rows.csv",
             ifza_output_csv=fetched_dir / "ifza_scraped_activities.csv",
             ifza_raw_output_csv=output_dir / "ifza_scraped_raw_rows.csv",
+            rakez_output_csv=fetched_dir / "rakez_scraped_activities.csv",
+            rakez_raw_output_csv=output_dir / "rakez_scraped_raw_rows.csv",
         )

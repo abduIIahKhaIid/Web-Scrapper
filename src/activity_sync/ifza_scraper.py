@@ -235,6 +235,7 @@ class IFZAScraper:
     def run(self, headed: bool = False, max_pages: int = None) -> None:
         """Run the scraper"""
         logger.info("Starting IFZA scraper")
+        self.settings.clear_output_directory()
         try:
             normalized_rows = self.scrape_all_pages(headed=headed, max_pages=max_pages)
             if normalized_rows:

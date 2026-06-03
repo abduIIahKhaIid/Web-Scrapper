@@ -96,6 +96,7 @@ class MeydanApiClient:
         }
 
     def fetch_save_csv(self) -> pd.DataFrame:
+        self.settings.clear_output_directory()
         rows = self.fetch_all()
         normalized = [self.normalize_api_row(row) for row in rows if clean_text(row.get("Activity Name", ""))]
 
